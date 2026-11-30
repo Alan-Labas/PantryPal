@@ -1,65 +1,133 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
-/* Dark mode is driven by data-theme on <html> (set by ThemeContext),
-   so the `dark:` variant must follow it instead of prefers-color-scheme. */
+/* Dark mode is driven by data-theme on <html> (set by ThemeContext). */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-/* ---------- Design tokens ---------- */
+/* ---------- PantryPal Design System Tokens ---------- */
 :root {
-  --bg: #f6f7f9;
+  --bg: #f5f7fa;
+  --sidebar: #edf1f6;
   --surface: #ffffff;
-  --surface-hover: #f1f3f6;
-  --border: #e3e7ec;
-  --fg: #1c2430;
-  --muted: #5a6675;
-  --primary: #4a7dbd;
-  --primary-hover: #3d6aa3;
-  --primary-soft: #e8f0fa;
-  --success: #4f9d69;
-  --success-soft: #e9f4ed;
-  --danger: #c25e5e;
-  --danger-soft: #f9ecec;
+  --surface-elevated: #f8fafc;
+  --surface-hover: #eef2f6;
+  --border: #dde3ec;
+  --border-subtle: #e9eef4;
+  --fg: #18202c;
+  --muted: #5c6878;
+  --primary: #3b8d63;
+  --primary-hover: #317853;
+  --primary-fg: #ffffff;
+  --primary-soft: rgba(59, 141, 99, 0.12);
+  --secondary: #4a82b5;
+  --secondary-soft: rgba(74, 130, 181, 0.12);
+  --warning: #b87c24;
+  --warning-soft: rgba(217, 154, 62, 0.15);
+  --success: #3b8d63;
+  --success-soft: rgba(59, 141, 99, 0.12);
+  --danger: #bf5252;
+  --danger-soft: rgba(191, 82, 82, 0.11);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --bg: #15191f;
-  --surface: #1d232b;
-  --surface-hover: #242b35;
-  --border: #2e3641;
-  --fg: #e8ecf1;
-  --muted: #99a4b1;
-  --primary: #6f9fd8;
-  --primary-hover: #88b1e2;
-  --primary-soft: #21303f;
-  --success: #6fb886;
-  --success-soft: #1e2f25;
-  --danger: #d48484;
-  --danger-soft: #362224;
+  --bg: #171b23;
+  --sidebar: #121720;
+  --surface: #202733;
+  --surface-elevated: #262e3c;
+  --surface-hover: #293242;
+  --border: #303a48;
+  --border-subtle: #27303e;
+  --fg: #e8edf3;
+  --muted: #a0aab8;
+  --primary: #65b88a;
+  --primary-hover: #56a77a;
+  --primary-fg: #0e1a13;
+  --primary-soft: rgba(101, 184, 138, 0.13);
+  --secondary: #75a9d6;
+  --secondary-soft: rgba(117, 169, 214, 0.14);
+  --warning: #e8b46a;
+  --warning-soft: rgba(232, 180, 106, 0.14);
+  --success: #65b88a;
+  --success-soft: rgba(101, 184, 138, 0.13);
+  --danger: #d97979;
+  --danger-soft: rgba(217, 121, 121, 0.14);
   color-scheme: dark;
 }
 
-/* Map tokens to Tailwind color utilities: bg-surface, text-fg, border-border, ... */
 @theme inline {
   --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
   --color-surface-hover: var(--surface-hover);
   --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
   --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-soft: var(--secondary-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --shadow-card: 0 1px 3px rgba(28, 36, 48, 0.07), 0 4px 16px rgba(28, 36, 48, 0.05);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.14), 0 8px 24px -16px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.55);
+}
+
+html {
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
 body {
-  @apply m-0 min-w-80 min-h-screen bg-bg text-fg font-sans text-base leading-relaxed antialiased;
-  transition: background-color 200ms ease, color 200ms ease;
+  @apply m-0 min-w-80 min-h-screen bg-bg text-fg font-sans text-[15px] leading-relaxed antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* Subtilni drsniki, ki se zlijejo s temno temo */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--border);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide-up {
+  animation: fadeSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }

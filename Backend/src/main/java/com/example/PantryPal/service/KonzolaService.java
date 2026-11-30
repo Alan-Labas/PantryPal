@@ -3,6 +3,7 @@ package com.example.PantryPal.service;
 import com.example.PantryPal.grpc.GrpcKonzola;
 import com.example.PantryPal.llm.LlmKonzola;
 import com.example.PantryPal.odprtipodatki.OdprtiPodatkiKonzola;
+import com.example.PantryPal.pipe.PipeKonzola;
 import com.example.PantryPal.vao.Trgovina;
 import com.example.PantryPal.vao.Zaloga;
 import com.example.PantryPal.vao.Zivilo;
@@ -23,6 +24,7 @@ public class KonzolaService {
     private final OdprtiPodatkiKonzola odprtiPodatki;
     private final LlmKonzola llmKonzola;
     private final GrpcKonzola grpcKonzola;
+    private final PipeKonzola pipeKonzola;
     private final XmlService xmlService;
     private final IzvozService izvozService;
     private final FilterService filterService;
@@ -30,22 +32,30 @@ public class KonzolaService {
 
     public KonzolaService(XmlService xmlService, IzvozService izvozService,
                           FilterService filterService, ReceptParserService receptParserService, OdprtiPodatkiKonzola odprtiPodatki) {
-        this(xmlService, izvozService, filterService, receptParserService, odprtiPodatki, null, null);
+        this(xmlService, izvozService, filterService, receptParserService, odprtiPodatki, null, null, null);
     }
 
     public KonzolaService(XmlService xmlService, IzvozService izvozService,
                           FilterService filterService, ReceptParserService receptParserService,
                           OdprtiPodatkiKonzola odprtiPodatki, LlmKonzola llmKonzola) {
-        this(xmlService, izvozService, filterService, receptParserService, odprtiPodatki, llmKonzola, null);
+        this(xmlService, izvozService, filterService, receptParserService, odprtiPodatki, llmKonzola, null, null);
+    }
+
+    public KonzolaService(XmlService xmlService, IzvozService izvozService,
+                          FilterService filterService, ReceptParserService receptParserService,
+                          OdprtiPodatkiKonzola odprtiPodatki, LlmKonzola llmKonzola, GrpcKonzola grpcKonzola) {
+        this(xmlService, izvozService, filterService, receptParserService, odprtiPodatki, llmKonzola, grpcKonzola, null);
     }
 
     @Autowired
     public KonzolaService(XmlService xmlService, IzvozService izvozService,
                           FilterService filterService, ReceptParserService receptParserService,
-                          OdprtiPodatkiKonzola odprtiPodatki, LlmKonzola llmKonzola, GrpcKonzola grpcKonzola) {
+                          OdprtiPodatkiKonzola odprtiPodatki, LlmKonzola llmKonzola,
+                          GrpcKonzola grpcKonzola, PipeKonzola pipeKonzola) {
         this.odprtiPodatki = odprtiPodatki;
         this.llmKonzola = llmKonzola;
         this.grpcKonzola = grpcKonzola;
+        this.pipeKonzola = pipeKonzola;
         this.xmlService = xmlService;
         this.izvozService = izvozService;
         this.filterService = filterService;
@@ -62,6 +72,7 @@ public class KonzolaService {
                     3 – Odprti podatki in grafi (naloga 3)
                     4 – AI asistent za recepte in zalogo – Google Gemini (naloga 4)
                     5 – gRPC storitve in pretakanje v realnem času (naloga 5)
+                    6 – Poimenovane cevi / Named Pipes IPC (naloga 7)
                     0 – Izhod
                     """);
             System.out.print("Izberi možnost: ");
@@ -76,11 +87,14 @@ public class KonzolaService {
                 case "5" -> {
                     if (grpcKonzola != null) grpcKonzola.zagon(sc);
                 }
+                case "6" -> {
+                    if (pipeKonzola != null) pipeKonzola.zagon(sc);
+                }
                 case "0" -> {
                     System.out.println("Nasvidenje!");
                     return;
                 }
-                default -> System.out.println("Neveljavna izbira. Izberi 0, 1, 2, 3, 4 ali 5.");
+                default -> System.out.println("Neveljavna izbira. Izberi 0, 1, 2, 3, 4, 5 ali 6.");
             }
         }
     }

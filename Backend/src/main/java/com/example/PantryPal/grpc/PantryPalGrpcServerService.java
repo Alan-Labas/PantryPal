@@ -1,5 +1,6 @@
 package com.example.PantryPal.grpc;
 
+import com.example.PantryPal.db.PantryPalDbService;
 import com.example.PantryPal.grpc.generated.PantryPalGrpcServiceGrpc.PantryPalGrpcServiceImplBase;
 import com.example.PantryPal.grpc.generated.PantryPalProto.*;
 import com.example.PantryPal.service.XmlService;
@@ -31,9 +32,15 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class PantryPalGrpcServerService extends PantryPalGrpcServiceImplBase {
     private final XmlService xmlService;
+    private PantryPalDbService dbService;
     private final int zeleniPort;
     private final Map<String, Double> posodobljeneKolicine = new ConcurrentHashMap<>();
     private Server server;
+
+    @Autowired(required = false)
+    public void setDbService(PantryPalDbService dbService) {
+        this.dbService = dbService;
+    }
 
     @Autowired
     public PantryPalGrpcServerService(
@@ -187,7 +194,11 @@ public class PantryPalGrpcServerService extends PantryPalGrpcServiceImplBase {
                     .orElseThrow(() -> new IllegalArgumentException("Zapis zaloge '" + zapisId + "' ne obstaja."));
 
             double novaKolicina = Math.max(0D, Math.round((obstojeca.kolicina() + request.spremembaKolicine()) * 100.0) / 100.0);
-            posodobljeneKolicine.put(obstojeca.id(), novaKolicina);
+            if (dbService != null) {
+                dbService.spremeniKolicino(obstojeca.id(), request.spremembaKolicine());
+            } else {
+                posodobljeneKolicine.put(obstojeca.id(), novaKolicina);
+            }
 
             PostavkaZalogeMsg posodobljena = new PostavkaZalogeMsg(
                     obstojeca.id(),
@@ -300,9 +311,15 @@ public class PantryPalGrpcServerService extends PantryPalGrpcServiceImplBase {
     }
 
     private List<PostavkaZalogeMsg> naloziPostavke(LocalDate referencniDatum) throws Exception {
-        List<Zivilo> zivila = xmlService.preberiZivila(podatkovnaPot("zivila.xml"));
-        List<Trgovina> trgovine = xmlService.preberiTrgovine(podatkovnaPot("trgovine.xml"));
-        List<Zaloga> zaloga = xmlService.preberiZalogo(podatkovnaPot("zaloga.xml"));
+        List<Zivilo> zivila = dbService != null
+                ? dbService.pridobiVsaZivilaVao()
+                : xmlService.preberiZivila(podatkovnaPot("zivila.xml"));
+        List<Trgovina> trgovine = dbService != null
+                ? dbService.pridobiVseTrgovineVao()
+                : xmlService.preberiTrgovine(podatkovnaPot("trgovine.xml"));
+        List<Zaloga> zaloga = dbService != null
+                ? dbService.pridobiVsoZalogoVao()
+                : xmlService.preberiZalogo(podatkovnaPot("zaloga.xml"));
 
         Map<String, Zivilo> zivilaPoId = new HashMap<>();
         for (Zivilo z : zivila) zivilaPoId.put(z.getId(), z);

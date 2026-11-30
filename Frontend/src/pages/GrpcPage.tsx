@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Activity,
-  Filter,
+  AlertCircle,
+  Check,
+  Code2,
   Minus,
   Play,
   Plus,
@@ -9,25 +11,41 @@ import {
   RefreshCw,
   Square,
 } from 'lucide-react'
-import { useGrpc } from '../hooks/useGrpc.ts'
 import {
+  badgeDanger,
+  badgeNeutral,
+  badgePrimary,
+  badgeSecondary,
+  badgeWarning,
   buttonClass,
   cardClass,
   inputClass,
   labelClass,
   secondaryButtonClass,
 } from '../components/ui.ts'
+import { useGrpc } from '../hooks/useGrpc.ts'
 
-const btnPrimary = `${buttonClass} !w-auto !text-sm`
-const btnSecondary = secondaryButtonClass
-const badgeBlue = 'inline-flex items-center rounded-md bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary'
-const badgeGreen = 'inline-flex items-center rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400'
-const badgeRed = 'inline-flex items-center rounded-md bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger'
+const fieldClass = 'flex min-w-0 flex-col gap-1.5'
+
+function nujnostBadge(nujnost: string) {
+  switch (nujnost) {
+    case 'POTEKLO':
+      return badgeDanger
+    case 'NUJNO PORABITI':
+    case 'OPOZORILO':
+      return badgeWarning
+    case 'VARNO':
+      return badgePrimary
+    default:
+      return badgeNeutral
+  }
+}
 
 export function GrpcPage() {
   const {
     referencniDatum,
     setReferencniDatum,
+    protoInfo,
     seznam,
     statistika,
     zadnjaPosodobitev,
@@ -46,6 +64,21 @@ export function GrpcPage() {
   const [pragDni, setPragDni] = useState(7)
   const [zakasnitevMs, setZakasnitevMs] = useState(250)
   const [samoKriticni, setSamoKriticni] = useState(false)
+  const [pokaziShemo, setPokaziShemo] = useState(false)
+  const [obvestilo, setObvestilo] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!zadnjaPosodobitev) return
+    setObvestilo(
+      `Količina za »${zadnjaPosodobitev.imeZivila}« posodobljena na ${zadnjaPosodobitev.kolicina} ${zadnjaPosodobitev.enota}.`,
+    )
+  }, [zadnjaPosodobitev])
+
+  useEffect(() => {
+    if (!obvestilo) return
+    const timer = window.setTimeout(() => setObvestilo(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [obvestilo])
 
   const kategorije = ['Vse', ...(statistika?.razpolozljiveKategorije ?? [])]
 
@@ -66,49 +99,84 @@ export function GrpcPage() {
       : 0
 
   return (
-    <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold">gRPC storitve & pretakanje</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[26px] font-semibold tracking-tight text-fg">
+              Spremljanje v živo
+            </h1>
+            {protoInfo && (
+              <span className={badgePrimary}>
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                Aktivna povezava
+              </span>
+            )}
           </div>
+          <p className="mt-1 text-sm text-muted">
+            Sprotno preverjanje rokov uporabe, pregled stanja po kategorijah in hitro prilagajanje
+            količin.
+          </p>
         </div>
-      </div>
+
+        <button
+          type="button"
+          onClick={() => setPokaziShemo((p) => !p)}
+          className={secondaryButtonClass}
+        >
+          <Code2 size={15} />
+          {pokaziShemo ? 'Skrij tehnično shemo' : 'Tehnična shema'}
+        </button>
+      </header>
 
       {error && (
         <div
           role="alert"
-          className="mb-4 rounded-xl border border-danger bg-danger-soft px-4 py-3 text-sm text-danger"
+          className="flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
         >
-          {error}
+          <AlertCircle size={17} className="shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
+      {pokaziShemo && protoInfo && (
+        <section className={`${cardClass} animate-fade-slide-up space-y-2.5`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-fg">
+              Definicija storitve ({protoInfo.imeDatoteke}) · vrata {protoInfo.grpcPort}
+            </span>
+            <span className={badgeNeutral}>gRPC / Protocol Buffers</span>
+          </div>
+          <pre className="max-h-80 overflow-auto rounded-lg border border-border-subtle bg-bg p-3.5 font-mono text-xs leading-relaxed text-muted">
+            {protoInfo.vsebina}
+          </pre>
+        </section>
+      )}
 
-      {/* 1. SKLOP: Referenčni datum + Unary RPC 2 (IzracunajStatistikoZaloge) */}
-      <div className={`${cardClass} mb-6`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* 1. Pregled stanja rokov uporabe */}
+      <section className={`${cardClass} space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className={badgeBlue}>Unary RPC #2</span>
-            <h2 className="mt-1 text-lg font-semibold">
-              Izracunaj Statistiko Zaloge (Statistika Zahtevek → Statistika Odgovor)
-            </h2>
+            <h2 className="text-[15px] font-semibold text-fg">Pregled stanja rokov uporabe</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Nastavi referenčni datum in število dni za pravočasno opozorilo.
+            </p>
           </div>
           <button
             type="button"
             onClick={obPosodobitviStatistike}
             disabled={isLoading}
-            className={btnPrimary}
+            className={`${buttonClass} !w-auto`}
           >
-            <RefreshCw size={16} />
-            Izvedi gRPC izračun
+            <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
+            Preračunaj stanje
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className={fieldClass}>
             <label htmlFor="grpc-ref-datum" className={labelClass}>
-              Referenčni datum za izračun rokov
+              Referenčni datum
             </label>
             <input
               id="grpc-ref-datum"
@@ -118,9 +186,9 @@ export function GrpcPage() {
               className={inputClass}
             />
           </div>
-          <div>
+          <div className={fieldClass}>
             <label htmlFor="grpc-prag-dni" className={labelClass}>
-              Prag opozorila pred iztekom (dni)
+              Opozorilo pred iztekom (dni)
             </label>
             <input
               id="grpc-prag-dni"
@@ -135,80 +203,76 @@ export function GrpcPage() {
         </div>
 
         {statistika && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div className="rounded-lg border border-border bg-bg p-3">
-              <div className="text-xs text-muted">Skupaj zapisov</div>
-              <div className="mt-1 text-xl font-bold">{statistika.skupajZapisov}</div>
+          <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-5">
+            <div className="rounded-lg border border-border-subtle bg-bg/70 px-3.5 py-3">
+              <p className="text-xs text-muted">Skupaj</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-fg">
+                {statistika.skupajZapisov}
+              </p>
             </div>
-            <div className="rounded-lg border border-border bg-bg p-3">
-              <div className="text-xs text-muted">Že poteklo</div>
-              <div className="mt-1 text-xl font-bold text-danger">
+            <div className="rounded-lg border border-border-subtle bg-bg/70 px-3.5 py-3">
+              <p className="text-xs text-muted">Poteklo</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-danger">
                 {statistika.poteklihZapisov}
-              </div>
+              </p>
             </div>
-            <div className="rounded-lg border border-border bg-bg p-3">
-              <div className="text-xs text-muted">
-                Kmalu poteče (≤{statistika.pragDniOpozorila} d)
-              </div>
-              <div className="mt-1 text-xl font-bold text-primary">
+            <div className="rounded-lg border border-border-subtle bg-bg/70 px-3.5 py-3">
+              <p className="text-xs text-muted">V {statistika.pragDniOpozorila} dneh</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-warning">
                 {statistika.kmaluPoteceZapisov}
-              </div>
+              </p>
             </div>
-            <div className="rounded-lg border border-border bg-bg p-3">
-              <div className="text-xs text-muted">Varnih zapisov</div>
-              <div className="mt-1 text-xl font-bold text-success">
+            <div className="rounded-lg border border-border-subtle bg-bg/70 px-3.5 py-3">
+              <p className="text-xs text-muted">Varno</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-primary">
                 {statistika.varnihZapisov}
-              </div>
+              </p>
             </div>
-            <div className="rounded-lg border border-border bg-bg p-3">
-              <div className="text-xs text-muted">Delež kritičnih</div>
-              <div className="mt-1 text-xl font-bold">
+            <div className="rounded-lg border border-border-subtle bg-bg/70 px-3.5 py-3">
+              <p className="text-xs text-muted">Delež kritičnih</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-fg">
                 {statistika.delezKriticnihOdstotek.toFixed(1)} %
-              </div>
+              </p>
             </div>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* 2. SKLOP: Server-Side Streaming RPC #4 (SpremljajKriticnoZalogoStream) */}
-      <div className={`${cardClass} mb-6`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* 2. Sprotno preverjanje po nujnosti v živo */}
+      <section className={`${cardClass} space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className={badgeRed}>Server-Side Streaming RPC #4</span>
-            <h2 className="mt-1 text-lg font-semibold">
-              Spremljaj Kriticno Zalogo Stream (Stream Zahtevek → stream Kriticna Postavka Dogodek)
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold text-fg">
+              <Activity size={16} className="text-primary" />
+              Sprotno preverjanje kritičnih živil
             </h2>
-            <p className="text-xs text-muted">
-              Strežnik prek odprtega gRPC toka postopoma pošilja posamezna sporočila v realnem času.
+            <p className="mt-0.5 text-xs text-muted">
+              Sistem postopoma pregleda celotno zalogo po nujnosti in sproti prikazuje priporočila.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div>
             {!isStreaming ? (
               <button
                 type="button"
                 onClick={() => zazeniStream(zakasnitevMs, samoKriticni)}
-                className={btnPrimary}
+                className={`${buttonClass} !w-auto`}
               >
-                <Play size={16} />
-                Zaženi gRPC tok v živo
+                <Play size={14} />
+                Zaženi preverjanje v živo
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={ustaviStream}
-                className={btnSecondary}
-              >
-                <Square size={16} />
-                Ustavi tok
+              <button type="button" onClick={ustaviStream} className={secondaryButtonClass}>
+                <Square size={14} />
+                Ustavi
               </button>
             )}
           </div>
         </div>
 
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 rounded-lg border border-border-subtle bg-bg/50 p-3.5 sm:grid-cols-2">
           <div>
             <label htmlFor="grpc-zakasnitev" className={labelClass}>
-              Zakasnitev med paketi v toku (ms): {zakasnitevMs} ms
+              Hitrost izpisa: <span className="tabular-nums text-fg">{zakasnitevMs} ms</span>
             </label>
             <input
               id="grpc-zakasnitev"
@@ -218,42 +282,40 @@ export function GrpcPage() {
               step={50}
               value={zakasnitevMs}
               onChange={(e) => setZakasnitevMs(Number(e.target.value))}
-              className="w-full accent-primary"
+              className="mt-2 w-full accent-primary"
             />
           </div>
-          <div className="flex items-end pb-1">
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <div className="flex items-center">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-fg">
               <input
                 type="checkbox"
                 checked={samoKriticni}
                 onChange={(e) => setSamoKriticni(e.target.checked)}
-                className="h-4 w-4 accent-primary"
+                className="h-4 w-4 rounded accent-primary"
               />
-              Pretakaj samo kritične artikle (potekli ali ≤ 14 dni)
+              Prikaži samo potekla in nujna živila
             </label>
           </div>
         </div>
 
         {(isStreaming || streamDogodki.length > 0) && (
-          <div className="mb-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs text-muted">
-              <span className="flex items-center gap-1.5">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span className="inline-flex items-center gap-1.5">
                 <Radio
-                  size={14}
-                  className={isStreaming ? 'animate-pulse text-danger' : 'text-success'}
+                  size={13}
+                  className={isStreaming ? 'animate-pulse text-warning' : 'text-primary'}
                 />
-                {isStreaming
-                  ? 'Prejemanje gRPC toka v realnem času...'
-                  : 'gRPC tok uspešno zaključen'}
+                {isStreaming ? 'Preverjanje poteka v živo…' : 'Preverjanje uspešno zaključeno'}
               </span>
-              <span>
-                Prejeto: {streamDogodki.length} / {zadnjiStream?.skupajVTok ?? streamDogodki.length}{' '}
-                ({napredekOdstotek} %)
+              <span className="tabular-nums">
+                {streamDogodki.length} / {zadnjiStream?.skupajVTok ?? streamDogodki.length} (
+                {napredekOdstotek} %)
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-border">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
               <div
-                className="h-full bg-primary transition-all duration-200"
+                className="h-full rounded-full bg-primary transition-all duration-200"
                 style={{ width: `${napredekOdstotek}%` }}
               />
             </div>
@@ -261,122 +323,105 @@ export function GrpcPage() {
         )}
 
         {streamDogodki.length > 0 && (
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-            {streamDogodki.map((d) => {
-              const badge =
-                d.nujnost === 'POTEKLO' || d.nujnost === 'NUJNO PORABITI'
-                  ? badgeRed
-                  : d.nujnost === 'OPOZORILO'
-                    ? badgeBlue
-                    : badgeGreen
-              return (
-                <div
-                  key={d.zaporednaStevilka}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg px-3.5 py-2.5 text-sm"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-xs text-muted">
-                      #{d.zaporednaStevilka}/{d.skupajVTok}
-                    </span>
-                    <span className={badge}>{d.nujnost}</span>
-                    <span className="font-semibold">{d.postavka.imeZivila}</span>
-                    <span className="text-xs text-muted">
-                      ({d.postavka.kolicina} {d.postavka.enota} · {d.postavka.trgovina})
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted">{d.priporocilo}</div>
+          <div className="max-h-72 divide-y divide-border-subtle overflow-y-auto rounded-lg border border-border-subtle bg-bg/60">
+            {streamDogodki.map((d) => (
+              <div
+                key={d.zaporednaStevilka}
+                className="flex flex-col justify-between gap-2 px-3.5 py-2.5 text-sm sm:flex-row sm:items-center"
+              >
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="w-10 font-mono text-xs text-muted">
+                    {d.zaporednaStevilka}/{d.skupajVTok}
+                  </span>
+                  <span className={nujnostBadge(d.nujnost)}>{d.nujnost}</span>
+                  <span className="font-medium text-fg">{d.postavka.imeZivila}</span>
+                  <span className="text-xs text-muted">
+                    {d.postavka.kolicina} {d.postavka.enota} · {d.postavka.trgovina}
+                  </span>
                 </div>
+                <span className="text-xs text-muted">{d.priporocilo}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 3. Hitro urejanje količin po kategorijah */}
+      <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+        <div className="space-y-3.5 border-b border-border p-5">
+          <div>
+            <h2 className="text-[15px] font-semibold text-fg">
+              Hitro prilagajanje količin po kategorijah
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Izberi kategorijo in z enim klikom povečaj ali zmanjšaj zalogo posameznega živila.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {kategorije.map((kat) => {
+              const aktiven = izbranaKategorija === kat
+              return (
+                <button
+                  key={kat}
+                  type="button"
+                  onClick={() => obSpremembiKategorije(kat)}
+                  className={`h-8 rounded-lg border px-3 text-xs font-medium transition-colors cursor-pointer ${
+                    aktiven
+                      ? 'border-primary/50 bg-primary-soft text-primary'
+                      : 'border-border bg-bg text-muted hover:border-muted/50 hover:text-fg'
+                  }`}
+                >
+                  {kat}
+                </button>
               )
             })}
           </div>
-        )}
-      </div>
-
-      {/* 3. SKLOP: Unary RPC #1 (PridobiZalogoPoKategoriji) + Unary RPC #3 (PosodobiKolicino) */}
-      <div className={cardClass}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={badgeBlue}>Unary RPC #1</span>
-              <span className={badgeGreen}>Unary RPC #3</span>
-            </div>
-            <h2 className="mt-1 text-lg font-semibold">
-              Pridobi Zalogo Po Kategoriji & Posodobi Kolicino
-            </h2>
-            <p className="text-xs text-muted">
-              Filtriraj zalogo prek gRPC klica ali v realnem času spremeni količino posameznega zapisa.
-            </p>
-          </div>
-          {zadnjaPosodobitev && (
-            <span className={badgeGreen}>
-              <Activity size={12} className="mr-1 inline" />
-              Posodobljeno: {zadnjaPosodobitev.imeZivila} ({zadnjaPosodobitev.kolicina}{' '}
-              {zadnjaPosodobitev.enota})
-            </span>
-          )}
-        </div>
-
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1 text-xs font-medium text-muted">
-            <Filter size={14} /> Kategorija:
-          </span>
-          {kategorije.map((kat) => (
-            <button
-              key={kat}
-              type="button"
-              onClick={() => obSpremembiKategorije(kat)}
-              className={
-                izbranaKategorija === kat
-                  ? `${btnPrimary} !px-3 !py-1.5 !text-xs`
-                  : `${btnSecondary} !px-3 !py-1.5 !text-xs`
-              }
-            >
-              {kat}
-            </button>
-          ))}
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-xs uppercase text-muted">
-                <th className="py-2.5 pr-3">ID</th>
-                <th className="py-2.5 pr-3">Živilo</th>
-                <th className="py-2.5 pr-3">Kategorija</th>
-                <th className="py-2.5 pr-3">Trgovina</th>
-                <th className="py-2.5 pr-3">Rok uporabe</th>
-                <th className="py-2.5 pr-3">Količina</th>
-                <th className="py-2.5 text-right">gRPC PosodobiKolicino</th>
+              <tr className="border-b border-border bg-surface-elevated/60 text-[11.5px] font-medium uppercase tracking-wider text-muted">
+                <th className="px-5 py-3">Živilo</th>
+                <th className="px-4 py-3">Kategorija</th>
+                <th className="px-4 py-3">Trgovina</th>
+                <th className="px-4 py-3">Rok uporabe</th>
+                <th className="px-4 py-3">Količina</th>
+                <th className="px-5 py-3 text-right">Prilagodi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {seznam?.postavke.map((p) => (
-                <tr key={p.id} className="hover:bg-bg/60">
-                  <td className="py-2.5 pr-3 font-mono text-xs text-muted">{p.id}</td>
-                  <td className="py-2.5 pr-3 font-medium">{p.imeZivila}</td>
-                  <td className="py-2.5 pr-3">
-                    <span className={badgeBlue}>{p.kategorija}</span>
+            <tbody className="divide-y divide-border-subtle">
+              {(seznam?.postavke ?? []).map((p) => (
+                <tr key={p.id} className="transition-colors hover:bg-surface-hover/55">
+                  <td className="px-5 py-3.5 font-medium text-fg">{p.imeZivila}</td>
+                  <td className="px-4 py-3.5">
+                    <span className={badgeSecondary}>{p.kategorija}</span>
                   </td>
-                  <td className="py-2.5 pr-3 text-muted">
+                  <td className="px-4 py-3.5 text-muted">
                     {p.trgovina} ({p.kraj})
                   </td>
-                  <td className="py-2.5 pr-3">
+                  <td className="px-4 py-3.5">
                     {!p.rokUporabe ? (
-                      <span className="text-xs text-muted">Brez roka</span>
+                      <span className={badgeNeutral}>Brez roka</span>
                     ) : p.jePoteklo ? (
-                      <span className={badgeRed}>
+                      <span className={badgeDanger}>
                         {p.rokUporabe} ({p.dniDoPoteka} d)
                       </span>
+                    ) : p.dniDoPoteka <= pragDni ? (
+                      <span className={badgeWarning}>
+                        {p.rokUporabe} (+{p.dniDoPoteka} d)
+                      </span>
                     ) : (
-                      <span className={badgeGreen}>
+                      <span className={badgePrimary}>
                         {p.rokUporabe} (+{p.dniDoPoteka} d)
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3 font-semibold">
-                    {p.kolicina} {p.enota}
+                  <td className="px-4 py-3.5 font-semibold tabular-nums text-fg">
+                    {p.kolicina} <span className="font-normal text-muted">{p.enota}</span>
                   </td>
-                  <td className="py-2.5 text-right">
+                  <td className="px-5 py-3.5 text-right">
                     <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
@@ -384,10 +429,10 @@ export function GrpcPage() {
                         onClick={() =>
                           void kliciPosodobiKolicino(p.id, -1, izbranaKategorija, pragDni)
                         }
-                        className={`${btnSecondary} !px-2.5 !py-1 !text-xs`}
-                        title="Zmanjšaj količino za 1 prek gRPC"
+                        className={`${secondaryButtonClass} !h-8 !px-2.5 !text-xs`}
+                        title="Zmanjšaj količino za 1"
                       >
-                        <Minus size={13} /> 1
+                        <Minus size={12.5} /> 1
                       </button>
                       <button
                         type="button"
@@ -395,10 +440,10 @@ export function GrpcPage() {
                         onClick={() =>
                           void kliciPosodobiKolicino(p.id, 1, izbranaKategorija, pragDni)
                         }
-                        className={`${btnPrimary} !px-2.5 !py-1 !text-xs`}
-                        title="Povečaj količino za 1 prek gRPC"
+                        className={`${buttonClass} !h-8 !w-auto !px-2.5 !text-xs`}
+                        title="Povečaj količino za 1"
                       >
-                        <Plus size={13} /> 1
+                        <Plus size={12.5} /> 1
                       </button>
                     </div>
                   </td>
@@ -407,7 +452,19 @@ export function GrpcPage() {
             </tbody>
           </table>
         </div>
-      </div>
-    </>
+      </section>
+
+      {obvestilo && (
+        <div
+          role="status"
+          className="animate-fade-slide-up fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-primary/35 bg-surface px-4 py-3 text-sm font-medium text-fg shadow-modal"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-soft text-primary">
+            <Check size={14} strokeWidth={2.5} />
+          </span>
+          <span>{obvestilo}</span>
+        </div>
+      )}
+    </div>
   )
 }

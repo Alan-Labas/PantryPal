@@ -26,6 +26,7 @@ export type ZalogaPrikaz = {
   kraj: string
   datumNakupa: string
   rokUporabe: string | null
+  opomba?: string
 }
 
 export type ZalogaOdgovor = {

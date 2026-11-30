@@ -38,6 +38,7 @@ Po zagonu se odpre glavni meni:
 - `3` – odprti podatki in grafi (naloga 3).
 - `4` – AI asistent za recepte in zalogo – Google Gemini (naloga 4).
 - `5` – gRPC storitve in pretakanje v realnem času (naloga 5).
+- `6` – Poimenovane cevi / Named Pipes IPC (naloga 7).
 - `0` – izhod.
 
 V podmeniju naloge 1 izberite:
@@ -123,3 +124,18 @@ Implementirana je `.proto` shema (`Backend/src/main/proto/pantrypal.proto`) s st
 `PantryPalGrpcService` in 4 RPC klici (`PridobiZalogoPoKategoriji`, `IzracunajStatistikoZaloge`,
 `PosodobiKolicino` ter strežniškim tokom v realnem času `SpremljajKriticnoZalogoStream`).
 Navodila: [README_NALOGA5.md](README_NALOGA5.md).
+
+## Naloga 6 – Celovita spletna aplikacija (MySQL JPA baza, 4+ zunanjih virov, ažurnost in CRUD)
+
+Aplikacija uporablja trajno relacijsko bazo **MySQL 8 (Spring Data JPA)** (vključen `docker-compose.yml`
+z MySQL in phpMyAdmin) za domačo zalogo in priljubljene recepte, vključuje dodatni javni REST API
+(**Open Food Facts API v2** na `/prehrana`) ter periodično osveževanje zunanjih virov (`@Scheduled`)
+z nadzornim panelom ažurnosti na nadzorni plošči (`/`). Navodila: [README_NALOGA6.md](README_NALOGA6.md).
+
+## Naloga 7 – Poimenovane cevi (Named Pipes IPC)
+
+V spletnem vmesniku odprite zavihek **Poimenovane cevi** (`/cevi`) ali v konzoli izberite `6`.
+Spring Boot zaledje komunicira z ločenim strežniškim OS procesom (`PantryPalPipeWorkerMain`)
+prek pravih POSIX FIFO cevi (`mkfifo`) za izračun tveganja zavrženja hrane in pametnega
+nakupovalnega seznama, vključno z obvladovanjem nedostopnosti procesa in časovnih omejitev.
+Navodila: [README_NALOGA7.md](README_NALOGA7.md).

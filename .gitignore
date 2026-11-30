@@ -17,3 +17,8 @@ Backend/target/
 .idea/
 Backend/.idea/
 Frontend/.idea/
+
+# Lokalna H2 baza (generira se samodejno ob zagonu)
+*.mv.db
+*.trace.db
+*.lock.db

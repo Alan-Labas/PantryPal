@@ -2,6 +2,20 @@ export type FilterZalogeParams = {
   datum?: string
   trgovinaId?: string
   ziviloId?: string
+  iskanje?: string
+}
+
+export type ZalogaMutacijaPayload = {
+  ziviloId?: string
+  novoImeZivila?: string
+  novaKategorija?: string
+  novaEnota?: string
+  novOpis?: string
+  trgovinaId?: string
+  kolicina: number
+  datumNakupa?: string
+  rokUporabe?: string
+  opomba?: string
 }
 
 export type OdprtiPodatkiParams = {

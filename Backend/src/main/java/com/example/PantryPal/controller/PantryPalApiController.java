@@ -1,9 +1,13 @@
 package com.example.PantryPal.controller;
 
+import com.example.PantryPal.db.PantryPalDbService;
+import com.example.PantryPal.db.entity.ZalogaEntity;
+import com.example.PantryPal.db.entity.ZiviloEntity;
 import com.example.PantryPal.grpc.PantryPalGrpcClientService;
 import com.example.PantryPal.grpc.PantryPalGrpcServerService;
 import com.example.PantryPal.grpc.generated.PantryPalProto.*;
 import com.example.PantryPal.llm.GeminiService;
+import com.example.PantryPal.sync.AzurnostPodatkovService;
 import io.grpc.stub.StreamObserver;
 import com.example.PantryPal.odprtipodatki.GrafService;
 import com.example.PantryPal.odprtipodatki.OdpadnaHranaService;
@@ -52,6 +56,8 @@ public class PantryPalApiController {
     private final GeminiService geminiService;
     private final PantryPalGrpcClientService grpcClientService;
     private final PantryPalGrpcServerService grpcServerService;
+    private final PantryPalDbService dbService;
+    private final AzurnostPodatkovService azurnostService;
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     public PantryPalApiController(
@@ -63,7 +69,9 @@ public class PantryPalApiController {
             GrafService grafService,
             GeminiService geminiService,
             PantryPalGrpcClientService grpcClientService,
-            PantryPalGrpcServerService grpcServerService
+            PantryPalGrpcServerService grpcServerService,
+            PantryPalDbService dbService,
+            AzurnostPodatkovService azurnostService
     ) {
         this.xmlService = xmlService;
         this.filterService = filterService;
@@ -74,7 +82,22 @@ public class PantryPalApiController {
         this.geminiService = geminiService;
         this.grpcClientService = grpcClientService;
         this.grpcServerService = grpcServerService;
+        this.dbService = dbService;
+        this.azurnostService = azurnostService;
     }
+
+    public record ZalogaUstvariAliPosodobiZahteva(
+            String ziviloId,
+            String novoImeZivila,
+            String novaKategorija,
+            String novaEnota,
+            String novOpis,
+            String trgovinaId,
+            Double kolicina,
+            String datumNakupa,
+            String rokUporabe,
+            String opomba
+    ) {}
 
     public record GrpcKolicinaZahteva(
             String zapisId,
@@ -108,7 +131,8 @@ public class PantryPalApiController {
             String imeTrgovine,
             String kraj,
             String datumNakupa,
-            String rokUporabe
+            String rokUporabe,
+            String opomba
     ) {}
 
     private Path podatkovnaPot(String... deli) {
@@ -116,18 +140,32 @@ public class PantryPalApiController {
         return Files.exists(neposredna) ? neposredna : Path.of("Backend", "data").resolve(Path.of("", deli));
     }
 
-    // ==================== NALOGA 1: XML in JSON ====================
+    // ==================== NALOGA 1 & NALOGA 6: XML/JSON + MySQL JPA CRUD ====================
 
     @GetMapping("/zaloga")
     public ResponseEntity<?> pridobiZalogo(
             @RequestParam(required = false) String datum,
             @RequestParam(required = false) String trgovinaId,
-            @RequestParam(required = false) String ziviloId
+            @RequestParam(required = false) String ziviloId,
+            @RequestParam(required = false) String iskanje
     ) {
         try {
-            List<Zivilo> zivila = xmlService.preberiZivila(podatkovnaPot("zivila.xml"));
-            List<Trgovina> trgovine = xmlService.preberiTrgovine(podatkovnaPot("trgovine.xml"));
-            List<Zaloga> zaloga = xmlService.preberiZalogo(podatkovnaPot("zaloga.xml"));
+            List<Zivilo> zivila = dbService.pridobiVsaZivilaVao();
+            List<Trgovina> trgovine = dbService.pridobiVseTrgovineVao();
+            List<ZalogaEntity> vseEntitete = dbService.vsaZaloga();
+            Map<String, String> opombePoId = new HashMap<>();
+            List<Zaloga> zaloga = new ArrayList<>();
+            for (ZalogaEntity e : vseEntitete) {
+                opombePoId.put(e.getId(), e.getOpomba() == null ? "" : e.getOpomba());
+                Zaloga z = new Zaloga();
+                z.setId(e.getId());
+                z.setZiviloId(e.getZiviloId());
+                z.setTrgovinaId(e.getTrgovinaId());
+                z.setKolicina(e.getKolicina());
+                z.setDatumNakupa(e.getDatumNakupa());
+                z.setRokUporabe(e.getRokUporabe());
+                zaloga.add(z);
+            }
 
             if (datum != null && !datum.isBlank()) {
                 zaloga = filterService.poDatumu(zaloga, LocalDate.parse(datum.trim()));
@@ -145,11 +183,22 @@ public class PantryPalApiController {
             Map<String, Trgovina> trgovinePoId = new HashMap<>();
             for (Trgovina t : trgovine) trgovinePoId.put(t.getId(), t);
 
+            String q = iskanje == null ? "" : iskanje.trim().toLowerCase(Locale.ROOT);
+            List<Zaloga> filtriranaZaloga = new ArrayList<>();
             List<ZalogaPrikaz> postavke = new ArrayList<>();
             for (Zaloga zapis : zaloga) {
                 Zivilo z = zivilaPoId.get(zapis.getZiviloId());
                 Trgovina t = trgovinePoId.get(zapis.getTrgovinaId());
                 if (z != null && t != null) {
+                    String opomba = opombePoId.getOrDefault(zapis.getId(), "");
+                    if (!q.isEmpty()) {
+                        boolean ujema = (z.getIme() != null && z.getIme().toLowerCase(Locale.ROOT).contains(q))
+                                || (z.getKategorija() != null && z.getKategorija().toLowerCase(Locale.ROOT).contains(q))
+                                || (t.getIme() != null && t.getIme().toLowerCase(Locale.ROOT).contains(q))
+                                || (opomba.toLowerCase(Locale.ROOT).contains(q));
+                        if (!ujema) continue;
+                    }
+                    filtriranaZaloga.add(zapis);
                     postavke.add(new ZalogaPrikaz(
                             zapis.getId(),
                             z.getId(),
@@ -162,7 +211,8 @@ public class PantryPalApiController {
                             t.getIme(),
                             t.getKraj(),
                             zapis.getDatumNakupa() == null ? "" : zapis.getDatumNakupa().toString(),
-                            zapis.getRokUporabe() == null ? null : zapis.getRokUporabe().toString()
+                            zapis.getRokUporabe() == null ? null : zapis.getRokUporabe().toString(),
+                            opomba
                     ));
                 }
             }
@@ -172,8 +222,8 @@ public class PantryPalApiController {
             String izvozenJson = "";
             String izvozenXml = "";
             try {
-                izvozService.izvoziJson(zaloga, zivilaPoId, trgovinePoId, jsonPot);
-                izvozService.izvoziXml(zaloga, zivilaPoId, trgovinePoId, xmlPot);
+                izvozService.izvoziJson(filtriranaZaloga, zivilaPoId, trgovinePoId, jsonPot);
+                izvozService.izvoziXml(filtriranaZaloga, zivilaPoId, trgovinePoId, xmlPot);
                 izvozenJson = Files.readString(jsonPot, StandardCharsets.UTF_8);
                 izvozenXml = Files.readString(xmlPot, StandardCharsets.UTF_8);
             } catch (Exception ignored) {
@@ -189,6 +239,70 @@ public class PantryPalApiController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("napaka", "Napaka pri nalaganju zaloge: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/zaloga")
+    public ResponseEntity<?> dodajZalogo(@RequestBody ZalogaUstvariAliPosodobiZahteva req) {
+        try {
+            if (req == null) {
+                return ResponseEntity.badRequest().body(Map.of("napaka", "Manjkajo podatki zapisa zaloge."));
+            }
+            String ziviloId = req.ziviloId();
+            if ((ziviloId == null || ziviloId.isBlank()) && req.novoImeZivila() != null && !req.novoImeZivila().isBlank()) {
+                ZiviloEntity ustvarjeno = dbService.ustvariAliNajdiZivilo(
+                        req.novoImeZivila(), req.novaKategorija(), req.novaEnota(), req.novOpis(), null, null, null
+                );
+                ziviloId = ustvarjeno.getId();
+            }
+            LocalDate datumNakupa = (req.datumNakupa() == null || req.datumNakupa().isBlank())
+                    ? LocalDate.now()
+                    : LocalDate.parse(req.datumNakupa().trim());
+            LocalDate rokUporabe = (req.rokUporabe() == null || req.rokUporabe().isBlank())
+                    ? null
+                    : LocalDate.parse(req.rokUporabe().trim());
+
+            ZalogaEntity shranjena = dbService.dodajZalogo(
+                    ziviloId, req.trgovinaId(), req.kolicina(), datumNakupa, rokUporabe, req.opomba()
+            );
+            return ResponseEntity.status(HttpStatus.CREATED).body(shranjena);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("napaka", "Dodajanje zapisa v bazo ni uspelo: " + e.getMessage()));
+        }
+    }
+
+    @PutMapping("/zaloga/{id}")
+    public ResponseEntity<?> posodobiZalogo(
+            @PathVariable String id,
+            @RequestBody ZalogaUstvariAliPosodobiZahteva req
+    ) {
+        try {
+            LocalDate datumNakupa = (req.datumNakupa() == null || req.datumNakupa().isBlank())
+                    ? null
+                    : LocalDate.parse(req.datumNakupa().trim());
+            LocalDate rokUporabe = (req.rokUporabe() == null || req.rokUporabe().isBlank())
+                    ? null
+                    : LocalDate.parse(req.rokUporabe().trim());
+
+            ZalogaEntity posodobljena = dbService.posodobiZalogo(
+                    id, req.ziviloId(), req.trgovinaId(), req.kolicina(), datumNakupa, rokUporabe, req.opomba()
+            );
+            return ResponseEntity.ok(posodobljena);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("napaka", "Posodobitev zapisa ni uspela: " + e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/zaloga/{id}")
+    public ResponseEntity<?> izbrisiZalogo(@PathVariable String id) {
+        try {
+            dbService.izbrisiZalogo(id);
+            return ResponseEntity.ok(Map.of("izbrisano", true, "id", id));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("napaka", "Brisanje zapisa ni uspelo: " + e.getMessage()));
         }
     }
 
@@ -222,6 +336,10 @@ public class PantryPalApiController {
         int stevilo = (zahteva == null || zahteva.stevilo() == null) ? 5 : zahteva.stevilo();
         try {
             receptParserService.zajemiRecepte(stevilo);
+            azurnostService.zabeleziOsvezitev(
+                    AzurnostPodatkovService.VIR_KULINARIKA, stevilo, "AŽURNO",
+                    "Spletni parser uspešno zajel sveže recepte s Kulinarika.net."
+            );
             return pridobiRecepte();
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -243,6 +361,14 @@ public class PantryPalApiController {
     ) {
         try {
             OdpadnaHranaService.Odgovor odgovor = odpadnaHranaService.pridobi(od, doLeta, primerjalnoLeto, kode);
+            azurnostService.zabeleziOsvezitev(
+                    AzurnostPodatkovService.VIR_SURS,
+                    odgovor.podatki().size(),
+                    odgovor.lokalnaKopija() ? "PREDPOMNJENO" : "AŽURNO",
+                    odgovor.lokalnaKopija()
+                            ? "Prikazana lokalna kopija 2780705S.px."
+                            : "Dinamično osveženo s portala SURS/OPSI."
+            );
             try {
                 Path izhod = Path.of("izhod", "naloga3");
                 Files.createDirectories(izhod);
@@ -288,6 +414,13 @@ public class PantryPalApiController {
             GeminiService.Zahteva zahteva = pretvoriZahtevo(telo);
             String kontekst = sestaviKontekstBrskalnika(telo);
             GeminiService.Rezultat rezultat = geminiService.pridobiPredloge(zahteva, kontekst);
+            azurnostService.zabeleziOsvezitev(
+                    AzurnostPodatkovService.VIR_GEMINI,
+                    rezultat.odgovor() != null && rezultat.odgovor().recepti() != null
+                            ? rezultat.odgovor().recepti().size() : 1,
+                    "AŽURNO",
+                    "Pridobljeni sveži dinamični predlogi iz Google Gemini (" + rezultat.model() + ")."
+            );
 
             try {
                 Path izhod = Path.of("izhod", "naloga4");

@@ -5,16 +5,17 @@ import { iconButtonClass } from './ui.ts'
 export function ThemeToggle() {
   const { resolved, setPreference } = useTheme()
   const next = resolved === 'dark' ? 'light' : 'dark'
+  const label = resolved === 'dark' ? 'Preklopi na svetli način' : 'Preklopi na temni način'
 
   return (
     <button
       type="button"
       className={iconButtonClass}
       onClick={() => setPreference(next)}
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
+      aria-label={label}
+      title={label}
     >
-      {resolved === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+      {resolved === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
     </button>
   )
 }

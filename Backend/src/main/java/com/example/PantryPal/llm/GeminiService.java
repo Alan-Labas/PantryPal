@@ -1,5 +1,6 @@
 package com.example.PantryPal.llm;
 
+import com.example.PantryPal.db.PantryPalDbService;
 import com.example.PantryPal.service.XmlService;
 import com.example.PantryPal.vao.AiOdgovor;
 import com.example.PantryPal.vao.Zaloga;
@@ -46,6 +47,7 @@ public class GeminiService {
     private static final DateTimeFormatter FORMAT_CASA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final XmlService xmlService;
+    private PantryPalDbService dbService;
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -106,6 +108,11 @@ public class GeminiService {
 
     public GeminiService(XmlService xmlService) {
         this(xmlService, "", PRIVZETI_MODEL);
+    }
+
+    @Autowired(required = false)
+    public void setDbService(PantryPalDbService dbService) {
+        this.dbService = dbService;
     }
 
     public void nastaviZacasniKljuc(String kljuc) {
@@ -170,8 +177,12 @@ public class GeminiService {
      */
     public List<PostavkaZaloge> naloziTrenutnoZalogo() throws IOException {
         try {
-            List<Zivilo> zivila = xmlService.preberiZivila(podatkovnaPot("zivila.xml"));
-            List<Zaloga> zaloga = xmlService.preberiZalogo(podatkovnaPot("zaloga.xml"));
+            List<Zivilo> zivila = dbService != null
+                    ? dbService.pridobiVsaZivilaVao()
+                    : xmlService.preberiZivila(podatkovnaPot("zivila.xml"));
+            List<Zaloga> zaloga = dbService != null
+                    ? dbService.pridobiVsoZalogoVao()
+                    : xmlService.preberiZalogo(podatkovnaPot("zaloga.xml"));
             Map<String, Zivilo> zivilaPoId = new HashMap<>();
             for (Zivilo z : zivila) {
                 zivilaPoId.put(z.getId(), z);

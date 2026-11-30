@@ -1,7 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-// 'system' follows the OS (and live-switches when the OS theme changes);
-// 'light'/'dark' are manual overrides chosen with the toggle.
 export type ThemePreference = 'system' | 'light' | 'dark'
 type ResolvedTheme = 'light' | 'dark'
 
@@ -13,17 +11,18 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-const systemTheme = (): ResolvedTheme =>
-  window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-
 const readStoredPreference = (): ThemePreference => {
   const stored = localStorage.getItem('theme')
-  return stored === 'light' || stored === 'dark' ? stored : 'system'
+  if (stored === 'light' || stored === 'dark') return stored
+  // Privzeto ohranimo elegantno temno temo aplikacije PantryPal
+  return 'dark'
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference)
-  const [system, setSystem] = useState<ResolvedTheme>(systemTheme)
+  const [system, setSystem] = useState<ResolvedTheme>(() =>
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  )
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
