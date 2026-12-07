@@ -16,6 +16,7 @@ export function useZaloga() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lastParamsRef = useRef<FilterZalogeParams | undefined>(undefined)
+  const lastLocalMutationRef = useRef<number>(0)
 
   const refresh = useCallback(async (params?: FilterZalogeParams) => {
     lastParamsRef.current = params
@@ -39,6 +40,7 @@ export function useZaloga() {
     setSaving(true)
     setError(null)
     try {
+      lastLocalMutationRef.current = Date.now()
       await zalogaService.createZaloga(payload)
       await refresh(lastParamsRef.current)
       return true
@@ -58,6 +60,7 @@ export function useZaloga() {
     setSaving(true)
     setError(null)
     try {
+      lastLocalMutationRef.current = Date.now()
       await zalogaService.updateZaloga(id, payload)
       await refresh(lastParamsRef.current)
       return true
@@ -77,6 +80,7 @@ export function useZaloga() {
     setSaving(true)
     setError(null)
     try {
+      lastLocalMutationRef.current = Date.now()
       await zalogaService.deleteZaloga(id)
       await refresh(lastParamsRef.current)
       return true
@@ -94,6 +98,18 @@ export function useZaloga() {
 
   useEffect(() => {
     void refresh()
+  }, [refresh])
+
+  // Samodejna osvežitev zaloge brez F5, ko sprememba pride iz drugega zavihka prek RabbitMQ
+  useEffect(() => {
+    const obSpremembi = () => {
+      if (Date.now() - lastLocalMutationRef.current < 1500) {
+        return
+      }
+      void refresh(lastParamsRef.current)
+    }
+    window.addEventListener('pantrypal:zaloga-spremenjena', obSpremembi)
+    return () => window.removeEventListener('pantrypal:zaloga-spremenjena', obSpremembi)
   }, [refresh])
 
   return {

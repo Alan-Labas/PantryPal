@@ -1,0 +1,55 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: pantrypal-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: pantrypal
+      MYSQL_USER: pantrypal
+      MYSQL_PASSWORD: pantrypal123
+    ports:
+      - "3306:3306"
+    volumes:
+      - pantrypal_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "pantrypal", "-ppantrypal123"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: pantrypal-phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PMA_HOST: mysql
+      PMA_USER: pantrypal
+      PMA_PASSWORD: pantrypal123
+    ports:
+      - "8081:80"
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: pantrypal-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: pantrypal
+      RABBITMQ_DEFAULT_PASS: pantrypal123
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - pantrypal_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  pantrypal_mysql_data:
+  pantrypal_rabbitmq_data:
